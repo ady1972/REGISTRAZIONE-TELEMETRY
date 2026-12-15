@@ -1,0 +1,4 @@
+{
+  "project": "https://INSERISCI_PROJECT_REF.supabase.co",
+  "publishable": "sb_publishable_INSERISCI_CHIAVE_PUBBLICA"
+}

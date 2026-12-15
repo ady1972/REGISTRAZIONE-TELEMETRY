@@ -1,0 +1,13 @@
+goats_project*.json
+.env*
+*.zip
+*.csv
+*.pdf
+*.raw
+*.pem
+*.pyc
+__pycache__/
+node_modules/
+supabase/.temp/
+amministratore.sql
+GOATS-*.json

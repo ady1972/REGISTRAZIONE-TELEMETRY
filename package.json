@@ -1,0 +1,6 @@
+{
+  "name":"goats-registrazione",
+  "private":true,
+  "scripts":{"test":"node tests/registro.mjs"},
+  "devDependencies":{"@electric-sql/pglite":"0.6.3"}
+}
