@@ -1,0 +1,112 @@
+<!doctype html><html lang="it"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>GOATS Racing · Firmware</title>
+<style>
+*{box-sizing:border-box}body{margin:4vh auto;padding:0 20px;max-width:1070px;font:16px/1.5 system-ui;background:#101920;color:#eff6fc}h1{font-size:clamp(28px,5vw,44px);margin:8px 0}small,a,strong{color:#71e1c0}p{color:#c6d3e2}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:16px;align-items:start;margin:20px 0}section,dialog{padding:18px;border:1px solid #37505e;border-radius:14px;background:#1a2934;color:inherit}dialog{max-width:min(460px,94vw)}dialog::backdrop{background:#000a}h2{font-size:19px;margin:0 0 10px}label{display:flex;align-items:center;padding:7px;gap:8px;border-top:1px solid #304451;cursor:pointer}label:hover{background:#233b47}input{accent-color:#58dabc;width:19px;height:19px}input[type=password]{width:100%;height:44px;margin:12px 0}button{padding:12px 16px;border:0;border-radius:8px;background:#71e1c0;color:#10242e;font-weight:700;cursor:pointer;margin:4px}button.secondary{color:white;background:#345264}button:disabled{opacity:.5;cursor:default}header{position:sticky;top:0;background:#101920;padding:10px 0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}strong{margin-right:auto}
+</style>
+<small>GOATS RACING &nbsp; / &nbsp; AMMINISTRAZIONE</small>
+<h1>Firmware visibili</h1>
+<p>Seleziona le versioni da mostrare nel Manager V5.4.15.34. Le nuove versioni firmate sono preselezionate. Le modifiche valgono per tutti gli utenti al prossimo aggiornamento dell’elenco.</p>
+<header><strong role="status" id="status"></strong><button class="secondary" id="reload">Ricarica</button><button id="save" disabled>Salva su GitHub</button></header>
+<main></main>
+<p>Origine · <a href="https://github.com/ady1972/TELEMETRY/blob/main/firmware_visible.json" target="_blank" rel="noopener">TELEMETRY / firmware_visible.json</a> · La visibilità non modifica i permessi di installazione.</p>
+<dialog><h2>Pubblica su TELEMETRY</h2><p id="summary"></p>
+Usa un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">token fine-grained</a> limitato a TELEMETRY con Contents in lettura e scrittura. La pagina lo usa solo per questa richiesta.
+<input type="password" id="token" autocomplete="off" placeholder="Token GitHub" aria-label="Token GitHub">
+<button class="secondary" id="cancel">Annulla</button><button id="publish">Conferma e pubblica</button></dialog>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), statusBox=$('#status'), main=$('main'), dialog=$('dialog');
+const api='https://api.github.com/repos/ady1972/TELEMETRY/', file='contents/firmware_visible.json';
+const models={GUITION_43:'Guition 4.3',RLCD_MONO_42:'RLCD 4.2 mono',OSPTEK_TOUCH_42:'Osptek 4.2 touch'};
+const baseline=["GUITION_43/RC3.1", "GUITION_43/RC3.2", "GUITION_43/RC3", "RLCD_MONO_42/RC3.8-PitWall", "RLCD_MONO_42/RC3.1", "RLCD_MONO_42/RC3.2", "RLCD_MONO_42/RC3.3", "RLCD_MONO_42/RC3.6", "RLCD_MONO_42/RC3"];
+let sha,items=[],dirty=false,hidden;
+async function request(path,options={}){
+ const r=await fetch(api+path,{cache:'no-store',credentials:'omit',redirect:'error',...options});
+ if(!r.ok)throw Error([409,422].includes(r.status)?'File cambiato o modifica respinta. Ricarica.':'GitHub HTTP '+r.status+' · Controlla rete, permessi e limiti API.');
+ return r.json()
+}
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function verified(stem,commit,m,v,ch){
+ if(!/^[a-f0-9]{40}$/.test(commit))throw Error('Revisione non valida');
+ const r=await fetch('https://raw.githubusercontent.com/ady1972/TELEMETRY/'+commit+'/'+stem+'.catalog.json',{redirect:'error',credentials:'omit'});
+ if(!r.ok)throw Error('Catalogo non disponibile');
+ const {payload,signature}=await r.json(), data=bytes(payload);
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from('899815cb3a3769f0e00606f260cd2aa2cd6c8e81e3db74c6edacc814d81c4530'.match(/../g),x=>parseInt(x,16)),'Ed25519',false,['verify']);
+ const e=JSON.parse(new TextDecoder().decode(data));
+ if(!await crypto.subtle.verify('Ed25519',key,bytes(signature),data)||e.schema!==1||e.model!==m||e.version!==v||e.channel!==ch||!/^[a-f0-9]{64}$/.test(e.sha256)||!Number.isInteger(e.size)||e.size<112||e.size>({GUITION_43:0x1c0000,RLCD_MONO_42:0x7c0000,OSPTEK_TOUCH_42:0x3c0000})[m])throw Error('Firma o dati non validi per '+v);
+}
+function count(){
+ statusBox.textContent=items.filter(i=>i.box.checked).length+' di '+items.length+' selezionati'+(dirty?' · Modifiche da salvare':'');
+ $('#save').disabled=!dirty
+}
+async function load(){
+ if(dirty&&!confirm('Scartare le modifiche locali?'))return;
+ dirty=false;items=[];main.replaceChildren();$('#save').disabled=$('#reload').disabled=true;statusBox.textContent='Lettura da GitHub…';
+ try{
+ const [root,packs,cfg]=await Promise.all(['git/trees/main?recursive=1','git/trees/rc3-usb-packages?recursive=1',file+'?ref=main'].map(p=>request(p)));
+ if(root.truncated||packs.truncated||!cfg.sha)throw Error('Elenco incompleto');
+ const config=JSON.parse(atob(cfg.content));
+ sha=cfg.sha;hidden=config._hiddenSigned??baseline;
+ const valid=/^(RC[1-9]\d*(\.\d+){0,2}(-PitWall)?|1\.0\.\d+|0\.0\.\d+)$/;
+ if(!Array.isArray(hidden)||!hidden.every(x=>typeof x==='string')||Object.keys(config).some(k=>!Object.hasOwn(models,k)&&k!=='_hiddenSigned'))throw Error('Filtro non valido');
+ const groups={};
+ for(const m of Object.keys(models)){
+ if(!Array.isArray(config[m])||!config[m].every(v=>typeof v==='string'&&valid.test(v)))throw Error('Configurazione incompleta');
+ groups[m]=new Set(config[m])
+ }
+ const add=(m,v)=>{if(Object.hasOwn(groups,m)&&valid.test(v))groups[m].add(v)};
+ for(const {path:p,type} of root.tree){
+ if(type!=='blob')continue;
+ let a=p.match(/^(?:firmware\/(?:guition-43|rlcd-42)\/usb|windows\/v[\d.]+-burst4\/firmware)\/GOATS-(\w+)-(.+)\.bin$/);
+ if(a)add(a[1],a[2]);
+ a=p.match(/^firmware\/osptek-rlcd-42-touch\/GOATS_OSPTEK_V(\d{3})\/download\/[^/]+\.factory\.bin$/);
+ if(a)add('OSPTEK_TOUCH_42','0.0.'+Number(a[1]));
+ a=p.match(/^firmware\/rlcd-42\/GOATS_RLCD_(RC\d+(?:_\d+){1,2})(_PITWALL)?\/download\/[^/]+\.factory\.bin$/);
+ if(a&&!p.endsWith('_2.factory.bin'))add('RLCD_MONO_42',a[1].replaceAll('_','.')+(a[2]?'-PitWall':''))
+ }
+ const paths=new Set(packs.tree.filter(n=>n.type==='blob').map(n=>n.path));
+ for(const p of paths){
+ const a=p.match(/^(?:signed-v\d+\/(\w+)\/(standard|pitwall)\/)?GOATS-(\w+)-(.+)\.bin$/);
+ if(a&&(!a[1]||(a[1]===a[3]&&a[2]===(a[4].endsWith('-PitWall')?'pitwall':'standard'))))add(a[3],a[4])
+ }
+ const fragment=document.createDocumentFragment();
+ for(const [m,title] of Object.entries(models)){
+ const section=document.createElement('section'),h=document.createElement('h2');h.textContent=title;section.append(h);
+ for(const v of [...groups[m]].sort((a,b)=>b.localeCompare(a,'en',{numeric:true}))){
+ const id=m+'/'+v,ch=v.endsWith('-PitWall')?'pitwall':'standard',stem='signed-v4/'+m+'/'+ch+'/GOATS-'+m+'-'+v;
+ const signed=paths.has(stem+'.bin')&&paths.has(stem+'.catalog.json');
+ const auto=signed&&!hidden.includes(id)&&!config[m].includes(v);
+ if(auto)await verified(stem,packs.sha,m,v,ch);
+ const label=document.createElement('label'),box=document.createElement('input');
+ box.type='checkbox';box.checked=auto||config[m].includes(v);box.onchange=()=>{dirty=true;count()};
+ label.append(box,v+(auto?' · nuovo firmato':''));section.append(label);items.push({box,m,v,id,signed,auto})
+ }
+ fragment.append(section)
+ }
+ main.append(fragment);dirty=items.some(i=>i.auto);count()
+ }catch(e){statusBox.textContent='Caricamento interrotto · '+e.message}
+ finally{$('#reload').disabled=false}
+}
+$('#reload').onclick=load;
+$('#save').onclick=()=>{$('#summary').textContent='Aggiornare il ramo main con '+items.filter(i=>i.box.checked).length+' firmware visibili?';dialog.showModal()};
+$('#cancel').onclick=()=>dialog.close();dialog.onclose=()=>{$('#token').value=''};
+$('#publish').onclick=async()=>{
+ const token=$('#token').value.trim();if(!token)return;
+ $('#token').value='';dialog.close();
+ const out=Object.fromEntries(Object.keys(models).map(m=>[m,[]])),skip=new Set(hidden);
+ for(const i of items){
+ if(i.box.checked){out[i.m].push(i.v);skip.delete(i.id)}else if(i.signed)skip.add(i.id);
+ i.box.disabled=true
+ }
+ out._hiddenSigned=[...skip].sort();
+ $('#reload').disabled=$('#save').disabled=true;statusBox.textContent='Salvataggio…';
+ try{
+ const result=await request(file,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({branch:'main',sha,message:'Aggiorna firmware visibili nel Manager',content:btoa(JSON.stringify(out,null,2)+'\n')})});
+ sha=result.content.sha;dirty=false;count();statusBox.textContent+=' · Salvato su GitHub'
+ }catch(e){statusBox.textContent='Salvataggio non confermato · '+e.message;$('#save').disabled=false}
+ finally{for(const i of items)i.box.disabled=false;$('#reload').disabled=false}
+};
+load()
+</script></html>
