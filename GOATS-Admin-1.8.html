@@ -2306,7 +2306,7 @@ var qrcode = function() {
 }));
 </script><main><header><b>///</b> GOATS RACING <small>DISPOSITIVI</small></header>
 <p id="msg" role="alert"></p>
-<form id="login"><h1>Accesso amministratore · 1.7.1 USB</h1>
+<form id="login"><h1>Accesso amministratore · 1.8 USB</h1>
 <details id="config" open>
 <summary id="projectName">Configura il progetto</summary>
 <p>Seleziona goats_project.json dalla cartella del Manager preconfigurato. Controlla il progetto prima di accedere.</p>
@@ -2745,7 +2745,7 @@ $('filter').oninput=render
 async function load(){
  const rows=[]
  for(;;){
- const page=await api('/rest/v1/goats_rlcd?select=serial,mac,owner_id,category,created_at,model,firmware_enabled,activation:goats_events(recorded_at)&activation.event=eq.Registrazione&activation.order=id.desc&activation.limit=1&order=serial&limit=100&offset='+rows.length)
+ const page=await api('/rest/v1/goats_rlcd?select=serial,mac,owner_id,category,created_at,model,firmware_enabled,activation:goats_events(id,recorded_at)&activation.event=eq.Registrazione&activation.order=id.desc&activation.limit=1&order=serial&limit=100&offset='+rows.length)
  rows.push(...page)
  if(page.length<100)break
  }
@@ -2880,7 +2880,25 @@ function openDevice(d){
   history.textContent='Salvato · aggiornamenti '+(value?'abilitati':'disabilitati')
  })
  action('Invia codice',()=>sendCode(d,address.value.trim(),!!d.owner_id,history))
- if(d.owner_id)card.append('Copia già utilizzata')
+ if(d.owner_id){
+  card.append('Copia già utilizzata')
+  action('Scollega dall’account',async()=>{
+   const owner=account?.email||d.owner_id
+   if(!confirm('Scollegare '+d.serial+' dall’account '+owner+'?\n\nIl dispositivo tornerà da registrare. Il contatto di consegna verrà rimosso e sarà generato un nuovo codice. Seriale, storico e account resteranno disponibili.'))return
+   hide()
+   try{
+    const ok=await api('/rest/v1/rpc/goats_unlink',{p_serial:d.serial,p_owner:d.owner_id,p_event:d.activation?.[0]?.id??null})
+    if(ok!==true)throw Error()
+   }catch(e){
+    history.textContent='Scollegamento non confermato. Aggiorna il registro e verifica lo storico e la migrazione 05-scollega.sql prima di riprovare.'
+    return
+   }
+   $('manage').close()
+   inventory=[];render()
+   $('result').textContent=d.serial+' scollegato. Usa Gestisci → Mostra codice per il nuovo codice.'
+   try{await load()}catch(e){$('result').textContent+=' Aggiorna l’elenco per visualizzare la modifica.'}
+  })
+ }
  history.setAttribute('role','status')
  card.append(history)
 }
