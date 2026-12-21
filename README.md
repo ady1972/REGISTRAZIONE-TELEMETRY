@@ -1,8 +1,12 @@
 # GOATS Racing · Registrazione LapTimer
 
-Il portale **GOATS Admin 1.7** serve a censire ogni LapTimer prima della consegna. Il proprietario completa l’attivazione dal Manager Windows con il codice monouso. Le due operazioni sono separate.
+Il portale **GOATS Admin 1.7.1** serve a censire ogni LapTimer prima della consegna. Il proprietario completa l’attivazione dal Manager Windows con il codice monouso. Le due operazioni sono separate.
 
 **[Scarica il portale HTML](https://raw.githubusercontent.com/ady1972/REGISTRAZIONE-TELEMETRY/main/GOATS-Admin-1.7.html)** · [Guida alla registrazione](docs/registrazione.md) · [Configurazione Supabase](docs/configurazione.md) · [Manager Windows V5.4.15.30](https://github.com/ady1972/TELEMETRY/releases/tag/manager-v5.4.15.30)
+
+## Data registrazione
+
+La colonna accanto allo stato mostra il giorno di attivazione con codice (GG/MM/AAAA, ora italiana). Un trattino indica un dispositivo da registrare. N/D indica un dispositivo associato senza una data disponibile nello storico. Il CSV separa la registrazione dall’emissione del seriale e lascia vuota la data mancante. Il database 1.7 resta compatibile.
 
 ## Primo accesso dell’amministratore
 

@@ -2306,7 +2306,7 @@ var qrcode = function() {
 }));
 </script><main><header><b>///</b> GOATS RACING <small>DISPOSITIVI</small></header>
 <p id="msg" role="alert"></p>
-<form id="login"><h1>Accesso amministratore · 1.7 USB</h1>
+<form id="login"><h1>Accesso amministratore · 1.7.1 USB</h1>
 <details id="config" open>
 <summary id="projectName">Configura il progetto</summary>
 <p>Seleziona goats_project.json dalla cartella del Manager preconfigurato. Controlla il progetto prima di accedere.</p>
@@ -2729,7 +2729,7 @@ function download(name,data){
 }
 bind('csv',async()=>{
  await load()
- download('.csv','\ufeffSeriale;MAC;Categoria;Emissione;Stato\r\n'+inventory.map(d=>[d.serial,d.mac,d.category,d.created_at,d.owner_id?'Registrato':'Da registrare'].join(';')).join('\r\n'))
+ download('.csv','\ufeffSeriale;MAC;Categoria;Emissione;Stato;Data registrazione\r\n'+inventory.map(d=>[d.serial,d.mac,d.category,d.created_at,d.owner_id?'Registrato':'Da registrare',registrationDate(d)].join(';')).join('\r\n'))
 })
 bind('backup',async()=>{
  await load()
@@ -2745,7 +2745,7 @@ $('filter').oninput=render
 async function load(){
  const rows=[]
  for(;;){
- const page=await api('/rest/v1/goats_rlcd?select=serial,mac,owner_id,category,created_at,model,firmware_enabled&order=serial&limit=100&offset='+rows.length)
+ const page=await api('/rest/v1/goats_rlcd?select=serial,mac,owner_id,category,created_at,model,firmware_enabled,activation:goats_events(recorded_at)&activation.event=eq.Registrazione&activation.order=id.desc&activation.limit=1&order=serial&limit=100&offset='+rows.length)
  rows.push(...page)
  if(page.length<100)break
  }
@@ -2755,13 +2755,21 @@ async function load(){
  $('tools').hidden=false
  render()
 }
+const registrationFormat=new Intl.DateTimeFormat('it-IT',{
+ day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Rome'
+})
+function registrationDate(d){
+ const stamp=d.activation?.[0]?.recorded_at
+ if(!d.owner_id||!stamp||!Number.isFinite(Date.parse(stamp)))return ''
+ return registrationFormat.format(new Date(stamp))
+}
 function render(){
  const norm=x=>String(x||'').toUpperCase().replace(/[-: ]/g,'')
  const rows=inventory.filter(d=>[d.mac,d.serial,models[d.model],accounts[d.serial]?.email,contacts[d.serial]].some(x=>norm(x).includes(norm($('filter').value))))
  $('list').textContent=rows.length+' dispositivi su '+inventory.length
  const table=document.createElement('table')
  const header=table.createTHead().insertRow()
- for(const name of ['Modello','Seriale','MAC','Stato','Account di attivazione','Categoria','Firmware','Azioni']){
+ for(const name of ['Modello','Seriale','MAC','Stato','Data registrazione','Account di attivazione','Categoria','Firmware','Azioni']){
   const th=document.createElement('th');th.textContent=name;header.append(th)
  }
  const body=table.createTBody()
@@ -2770,6 +2778,7 @@ function render(){
   const cell=(value,cls='')=>{const td=row.insertCell();td.textContent=value;td.className=cls;return td}
   cell(models[d.model]);cell(d.serial);cell(d.mac)
   cell(d.owner_id?'Registrato':'Da registrare',d.owner_id?'yes':'pending')
+  cell(registrationDate(d)||(d.owner_id?'N/D':'—'))
   const owner=cell(account?.email||(d.owner_id?'Non disponibile':'—'))
   if(account)owner.title=account.historical?'Email all’attivazione':'Email del proprietario rilevata durante la migrazione'
   cell(d.category||'—');cell(d.firmware_enabled?'Abilitato':'Disabilitato',d.firmware_enabled?'yes':'pending')
